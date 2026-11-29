@@ -709,6 +709,32 @@ function Workflow({
                 />
               </Card>
             </>
+          ) : !changeAnalysisComplete ? (
+            <>
+              <SectionTitle variant="workflow" sub="AI-generated alternatives for the detected model changes.">
+                3. Value Engineering Analysis
+              </SectionTitle>
+              <D2BlankOptionCard message="Run change analysis (section 2) to load VE options for this IFC version." />
+              <Card variant="secondary" className="mt-6">
+                <SectionTitle>Comparison Matrix</SectionTitle>
+                <D2ComparisonMatrix placeholder />
+              </Card>
+              <Card variant="secondary" className="mt-6 opacity-95">
+                <SectionTitle sub="Reason is required.">Human gate</SectionTitle>
+                <Ve5HumanGatePanel
+                  reviewer={reviewer}
+                  onReviewerChange={setReviewer}
+                  decisionReason={decisionReason}
+                  onDecisionReasonChange={setDecisionReason}
+                  hasOptions={false}
+                  awaitingModel
+                  allowDecision={canSubmitDecision}
+                  onAccept={() => submitPaiveDecision("accept")}
+                  onReject={() => submitPaiveDecision("reject")}
+                  result={decideResult}
+                />
+              </Card>
+            </>
           ) : (
             <>
               <SectionTitle variant="workflow" sub="AI-generated alternatives for the detected model changes.">
