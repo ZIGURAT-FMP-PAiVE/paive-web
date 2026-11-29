@@ -102,14 +102,16 @@ export function D1BlockedPanel({ run }: { run: PaiveRun }) {
 }
 
 /** Muted placeholder when D1 has not run yet (IFC present, no verdict). */
-export function D1BaselinePlaceholder() {
+export function D1BaselinePlaceholder({ awaitingRun = false }: { awaitingRun?: boolean }) {
   return (
     <div
       className="rounded-xl border border-dashed border-border/70 bg-muted/15 px-5 py-8"
       role="status"
     >
       <p className="text-center text-base leading-relaxed text-muted-foreground">
-        D1 verdict appears after the model is analyzed against project targets.
+        {awaitingRun
+          ? "Click Run above to analyze this IFC version against project targets."
+          : "D1 verdict appears after the model is analyzed against project targets."}
       </p>
     </div>
   );

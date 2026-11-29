@@ -4,7 +4,7 @@ import { projectAccess, ROLE_LABELS, type ProjectAccess } from "@/lib/projectPer
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Toaster } from "@/components/ui/sonner";
-import { Upload, FileBox, FileSpreadsheet, CheckCircle2, Download, Save, Check, RotateCcw, X, Layers } from "lucide-react";
+import { Upload, FileBox, FileSpreadsheet, CheckCircle2, Download, Save, Check, RotateCcw, X, Layers, Play } from "lucide-react";
 import type { IfcInfo } from "@/components/BimViewer";
 import { BimModelViewerPanel } from "@/components/BimModelViewerPanel";
 import type { CostRow } from "@/lib/costFile";
@@ -129,18 +129,23 @@ function SectionTitle({
   children,
   sub,
   variant = "card",
+  action,
 }: {
   children: ReactNode;
   sub?: ReactNode;
   variant?: "workflow" | "card";
+  action?: ReactNode;
 }) {
   if (variant === "workflow") {
     return (
       <div className="mb-6 flex gap-3">
         <div className="w-1 shrink-0 self-stretch rounded-full bg-primary" aria-hidden />
-        <div className="min-w-0 flex-1">
-          <h2 className="text-2xl font-semibold tracking-tight">{children}</h2>
-          {sub ? <p className="mt-2 text-base leading-relaxed text-muted-foreground">{sub}</p> : null}
+        <div className="flex min-w-0 flex-1 items-start justify-between gap-4">
+          <div className="min-w-0">
+            <h2 className="text-2xl font-semibold tracking-tight">{children}</h2>
+            {sub ? <p className="mt-2 text-base leading-relaxed text-muted-foreground">{sub}</p> : null}
+          </div>
+          {action ? <div className="shrink-0">{action}</div> : null}
         </div>
       </div>
     );
@@ -243,6 +248,8 @@ function Workflow({
   const [decision, setDecision] = useState<string | null>(null);
   const [rationale, setRationale] = useState("");
   const [fixtureRun, setFixtureRun] = useState<PaiveRun | null>(null);
+  const [changeAnalysisKey, setChangeAnalysisKey] = useState<string | null>(null);
+  const [changeAnalysisPending, setChangeAnalysisPending] = useState(false);
   const [wallGuid, setWallGuid] = useState<string | null>(null);
   const [selectedAssembly, setSelectedAssembly] = useState<string | null>(null);
   const [reviewer, setReviewer] = useState("");
@@ -258,37 +265,55 @@ function Workflow({
     setInfo(null);
   }, [project.id, project.activeIfcVersion, currentIfc?.elementCount, ifcFile?.name]);
 
+  const ifcAnalysisKey = ifcFile
+    ? `${project.id}|${ifcFile.name}|${project.activeIfcVersion}`
+    : null;
+  const changeAnalysisComplete = Boolean(
+    ifcAnalysisKey && changeAnalysisKey === ifcAnalysisKey && fixtureRun,
+  );
+
   useEffect(() => {
-    if (!ifcFile) {
-      setFixtureRun(null);
-      setWallGuid(null);
-      setSelectedAssembly(null);
-      setDecideResult(null);
-      setReviewer("");
-      setDecisionReason("");
-      setVe5Accepted(false);
+    setFixtureRun(null);
+    setChangeAnalysisKey(null);
+    setWallGuid(null);
+    setSelectedAssembly(null);
+    setDecideResult(null);
+    setReviewer("");
+    setDecisionReason("");
+    setVe5Accepted(false);
+  }, [ifcAnalysisKey]);
+
+  const runChangeAnalysis = () => {
+    if (!ifcFile || !ifcAnalysisKey) {
+      toast.error("Upload an IFC model first");
       return;
     }
-    let cancelled = false;
+    setChangeAnalysisPending(true);
     const runId = paiveRun(ifcFile.name, project.id, "last-accepted", "", project.activeIfcVersion);
-    void loadRun(runId).then((run) => {
-      if (cancelled) return;
-      setFixtureRun(run);
-      setDecideResult(null);
-      setDecisionReason("");
-      setVe5Accepted(false);
-      const firstWall = affectedWallsForRun(run)[0]?.guid ?? null;
-      setWallGuid(firstWall);
-      setSel(firstWall);
-      const firstOpt = run.d2?.options?.[0]?.assembly_id ?? null;
-      setSelectedAssembly(firstOpt);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [ifcFile?.name, project.activeIfcVersion]);
+    void loadRun(runId)
+      .then((run) => {
+        setFixtureRun(run);
+        setChangeAnalysisKey(ifcAnalysisKey);
+        setDecideResult(null);
+        setDecisionReason("");
+        setVe5Accepted(false);
+        const firstWall = affectedWallsForRun(run)[0]?.guid ?? null;
+        setWallGuid(firstWall);
+        setSel(firstWall);
+        setSelectedAssembly(run.d2?.options?.[0]?.assembly_id ?? null);
+        const label = ifcVersionLabel(project.activeIfcVersion);
+        toast.success(`Change analysis run for ${label}`, {
+          description: run.status === "blocked" ? "Run blocked — see details below" : run.d1?.verdict_label ?? "Run complete",
+        });
+      })
+      .catch((err) => {
+        console.error(err);
+        toast.error("Could not load PAiVE run results");
+      })
+      .finally(() => setChangeAnalysisPending(false));
+  };
 
-  const useFixtureUi = Boolean(fixtureRun && ifcFile);
+  const useFixtureUi = changeAnalysisComplete;
   const fixtureAffectedWalls = affectedWallsForRun(fixtureRun);
   const viewerSelection = useFixtureUi && wallGuid ? wallGuid : sel;
   /** Legacy §4 “Selected: Option X” only when §3 shows demo A/B/C cards (blocked run). */
@@ -523,22 +548,40 @@ function Workflow({
 
         {/* Section 2 */}
         <section className={workflowSectionClass}>
-          <SectionTitle variant="workflow">2. Change Analysis</SectionTitle>
+          <SectionTitle
+            variant="workflow"
+            action={
+              ifcFile ? (
+                <Button
+                  type="button"
+                  size="lg"
+                  disabled={changeAnalysisPending}
+                  onClick={runChangeAnalysis}
+                  className="min-w-[7.5rem] gap-2"
+                >
+                  <Play className="h-4 w-4" />
+                  {changeAnalysisPending ? "Running…" : "Run"}
+                </Button>
+              ) : null
+            }
+          >
+            2. Change Analysis
+          </SectionTitle>
           <div className="space-y-6">
             <div className="space-y-6">
               <Card>
-                {fixtureRun?.status === "blocked" && fixtureRun.blocked ? (
+                {changeAnalysisComplete && fixtureRun?.status === "blocked" && fixtureRun.blocked ? (
                   <>
                     <SectionTitle>Blocked</SectionTitle>
                     <D1BlockedPanel run={fixtureRun} />
                   </>
-                ) : fixtureRun?.d1 ? (
+                ) : changeAnalysisComplete && fixtureRun?.d1 ? (
                   <D1ResultPanel run={fixtureRun} />
                 ) : (
                   <>
                     <SectionTitle>Baseline</SectionTitle>
                     {ifcFile ? (
-                      <D1BaselinePlaceholder />
+                      <D1BaselinePlaceholder awaitingRun={!changeAnalysisComplete} />
                     ) : (
                       <p className="text-base leading-relaxed text-muted-foreground">Upload an IFC model to start change analysis.</p>
                     )}
@@ -548,12 +591,17 @@ function Workflow({
               <Card>
                 <SectionTitle>Affected Elements</SectionTitle>
                 <PaiveWallsTable
-                  walls={fixtureAffectedWalls}
+                  walls={changeAnalysisComplete ? fixtureAffectedWalls : []}
                   selectedGuid={wallGuid}
                   onSelect={(g) => {
                     setWallGuid(g);
                     setSel(g);
                   }}
+                  emptyMessage={
+                    ifcFile && !changeAnalysisComplete
+                      ? "Run change analysis to load affected elements for this IFC version."
+                      : undefined
+                  }
                 />
               </Card>
             </div>
@@ -580,7 +628,11 @@ function Workflow({
                       (w.guid === viewerSelection || String(w.guid) === viewerSelection)),
                 ) ?? null
               }
-              affectedWalls={fixtureAffectedWalls.map((w) => ({ colour: w.colour, guid: w.guid }))}
+              affectedWalls={
+                changeAnalysisComplete
+                  ? fixtureAffectedWalls.map((w) => ({ colour: w.colour, guid: w.guid }))
+                  : undefined
+              }
               compareIfcFile={compareIfcFile}
             />
           </div>
