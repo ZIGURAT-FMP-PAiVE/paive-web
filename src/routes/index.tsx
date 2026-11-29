@@ -9,13 +9,7 @@ import type { IfcInfo } from "@/components/BimViewer";
 import { BimModelViewerPanel } from "@/components/BimModelViewerPanel";
 import type { CostRow } from "@/lib/costFile";
 import { cn } from "@/lib/utils";
-import {
-  ifcVersionDotClass,
-  rankAccent,
-  rankHeaderClass,
-  rankOptionGlowClass,
-  rankSelectedCellClass,
-} from "@/lib/veSemantics";
+import { ifcVersionDotClass } from "@/lib/veSemantics";
 import {
   activeIfcVersion,
   previousUploadedIfcVersion,
@@ -106,9 +100,6 @@ const OPTIONS = [
   { key: "B", name: "Balanced Option", cost: "+ €35,000", sched: "+2 Days", risk: "Low", carbon: "+3.1 tCO₂e", tone: "primary", rec: true, rank: 2 },
   { key: "C", name: "Schedule Optimized", cost: "+ €61,000", sched: "0 Days", risk: "Medium", carbon: "+5.8 tCO₂e", tone: "warning", rank: 3 },
 ] as const;
-
-const toneBorder = { success: "border-success", primary: "border-primary", warning: "border-warning" };
-const toneText = { success: "text-success", primary: "text-primary", warning: "text-warning" };
 
 function Card({
   children,
@@ -740,98 +731,31 @@ function Workflow({
               <SectionTitle variant="workflow" sub="AI-generated alternatives for the detected model changes.">
                 3. Value Engineering Analysis
               </SectionTitle>
-              <div className="grid gap-6 md:grid-cols-3">
-                {OPTIONS.map((o) => (
-                  <button
-                    key={o.key}
-                    onClick={() => setOpt(o.key)}
-                    className={cn(
-                      "glass relative border-2 p-8 text-left motion-safe:transition-all motion-safe:duration-200 motion-safe:hover:-translate-y-1",
-                      rankAccent(o.rank).border,
-                      rankOptionGlowClass(o.rank, opt === o.key),
-                      opt !== o.key && "opacity-90",
-                    )}
-                  >
-                    {"rec" in o && (
-                      <span className="absolute -top-4 right-6 rounded-full bg-primary px-4 py-1 text-base font-semibold text-primary-foreground">
-                        Recommended
-                      </span>
-                    )}
-                    <div className="flex items-center justify-between">
-                      <span className={cn("text-lg font-semibold", toneText[o.tone])}>Option {o.key}</span>
-                      <span
-                        className={cn(
-                          "flex h-7 w-7 items-center justify-center rounded-full border-2",
-                          toneBorder[o.tone],
-                          opt === o.key && "bg-primary",
-                        )}
-                      >
-                        {opt === o.key && <Check className="h-4 w-4 text-primary-foreground" />}
-                      </span>
-                    </div>
-                    <h3 className="mt-2 text-lg font-semibold">{o.name}</h3>
-                    <p className="mt-4 text-xl font-bold tabular-nums">{o.cost}</p>
-                    <ul className="mt-5 space-y-3">
-                      <li className="flex justify-between">
-                        <span className="text-muted-foreground">Schedule</span>
-                        <span>{o.sched}</span>
-                      </li>
-                      <li className="flex justify-between">
-                        <span className="text-muted-foreground">Risk</span>
-                        <Badge variant={o.risk === "Low" ? "success" : "warning"} className="text-sm font-medium">
-                          {o.risk}
-                        </Badge>
-                      </li>
-                      <li className="flex justify-between">
-                        <span className="text-muted-foreground">Compliance</span>
-                        <Badge variant="success" className="text-sm font-medium">
-                          Pass
-                        </Badge>
-                      </li>
-                    </ul>
-                  </button>
-                ))}
-              </div>
+              <D2BlankOptionCard
+                message={
+                  fixtureRun?.status === "blocked"
+                    ? "This change analysis run is blocked — see section 2 before value engineering."
+                    : "Run change analysis (section 2) to load VE options for this IFC version."
+                }
+              />
               <Card variant="secondary" className="mt-6">
                 <SectionTitle>Comparison Matrix</SectionTitle>
-                <Table>
-                  <TableHeader>
-                    <TableRow className="hover:bg-transparent">
-                      <TableHead>Criteria</TableHead>
-                      {OPTIONS.map((o) => (
-                        <TableHead
-                          key={o.key}
-                          className={cn("normal-case tracking-normal", rankHeaderClass(o.rank, opt === o.key))}
-                        >
-                          Option {o.key}
-                        </TableHead>
-                      ))}
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody className={dataTableZebraClass}>
-                    {(
-                      [
-                        ["Cost", "cost"],
-                        ["Schedule", "sched"],
-                        ["Risk", "risk"],
-                        ["Compliance", null],
-                        ["Carbon Impact", "carbon"],
-                      ] as const
-                    ).map(([label, k]) => (
-                      <TableRow key={label}>
-                        <TableCell className="text-muted-foreground">{label}</TableCell>
-                        {OPTIONS.map((o) => (
-                          <TableCell
-                            key={o.key}
-                            className={cn("font-medium", k && "tabular-nums", opt === o.key && rankSelectedCellClass(o.rank))}
-                          >
-                            {k ? o[k] : "Pass"}
-                          </TableCell>
-                        ))}
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
+                <D2ComparisonMatrix placeholder />
+              </Card>
+              <Card variant="secondary" className="mt-6 opacity-95">
+                <SectionTitle sub="Reason is required.">Human gate</SectionTitle>
+                <Ve5HumanGatePanel
+                  reviewer={reviewer}
+                  onReviewerChange={setReviewer}
+                  decisionReason={decisionReason}
+                  onDecisionReasonChange={setDecisionReason}
+                  hasOptions={false}
+                  awaitingModel
+                  allowDecision={canSubmitDecision}
+                  onAccept={() => submitPaiveDecision("accept")}
+                  onReject={() => submitPaiveDecision("reject")}
+                  result={decideResult}
+                />
               </Card>
             </>
           )}
